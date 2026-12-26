@@ -10,6 +10,27 @@ algebra published in [`kaikozlov/ghidra_rh850`](https://github.com/kaikozlov/ghi
 samples.** Per-package `ServiceAuthKey`/`Nonce` values and any derived working
 keys must never be committed; `.gitignore` guards against it.
 
+## What this does (plain English)
+
+The vehicle's camera/radar ECU keeps its diagnostics locked until you answer a
+challenge correctly. `uds_security_probe.py` performs that handshake over CAN
+from a comma panda:
+
+1. Asks the ECU to enter a diagnostic session.
+2. Keeps the session alive with tester-present pings.
+3. Asks for a challenge (`27 01`) — the ECU returns a random 16-byte seed.
+4. Encrypts that seed with the working key you supply and sends the answer (`27 02`).
+
+A correct answer unlocks the session (calibration writes become possible). A
+wrong one returns a negative response code, which the script decodes — wrong
+key vs. wrong session vs. ECU now locked — and stops, so the ECU's limited
+retry allowance isn't burned. The script sends the key you give it; no key
+material is embedded.
+
+Its practical job: turning "the keys didn't work" into a specific diagnosis —
+wrong key (keep hunting for key material) vs. wrong procedure (fix the
+handshake).
+
 ## Contents
 
 | File | Purpose |
