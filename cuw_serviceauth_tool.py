@@ -2,7 +2,7 @@
 """Parse a Toyota/Denso .cuw calibration container and unwrap its
 ServiceAuthKey material with a user-supplied Techstream wrap key.
 
-No key material is embedded here — the wrap key is published upstream
+No key material is embedded in this tool — the wrap key is published upstream
 (kaikozlov/ghidra_rh850, tools/techstream/cuw_security_up.py); pass it via
 --wrap-key.
 

@@ -6,9 +6,11 @@ and deriving Techstream-equivalent diagnostic SecurityAccess keys with the wrap
 algebra published in [`kaikozlov/ghidra_rh850`](https://github.com/kaikozlov/ghidra_rh850)
 (MIT — see `THIRD-PARTY-NOTICES.md`).
 
-**This repository deliberately contains no key material and no calibration
-samples.** Per-package `ServiceAuthKey`/`Nonce` values and any derived working
-keys must never be committed; `.gitignore` guards against it.
+**This repository contains no calibration samples and no per-package
+credential values** (ServiceAuthKey/Nonce). Working keys for the 2022 Tundra
+camera/radar packages **are embedded** in `uds_security_probe.py` (owner
+decision, 2026-12-26 — private repo); `.gitignore` still guards against
+committing key files or calibration data by accident.
 
 ## What this does (plain English)
 
@@ -112,7 +114,8 @@ Dependencies: Python 3.10+, [`cryptography`](https://cryptography.io/).
 
 `uds_security_probe.py` performs one scripted unlock attempt over a comma
 panda: diagnostic session → tester-present → `27 01` seed → `27 02` with the
-working key (loaded from a local file, never printed or logged). Every negative
+working key (embedded for the 2022 Tundra camera/radar packages, or loaded
+from a `--key-file` for other ECUs; never printed or logged). Every negative
 response is decoded with next-step guidance, and lockout responses (0x36/0x37)
 stop the script.
 
