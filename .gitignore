@@ -1,5 +1,5 @@
-# Calibration samples and per-package credential files never belong in this repo
-# (the embedded working keys in uds_security_probe.py are intentional; these
+# Calibration samples and per-package credential files never belong in this repo.
+# Exception: the working keys embedded in uds_security_probe.py are intentional.
 *.cuw
 *.bin
 *KEY*

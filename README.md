@@ -41,6 +41,7 @@ handshake).
 | `cuw_serviceauth_tool.py` | Parse a `.cuw`, deobfuscate its `ServiceAuthKey`/`Nonce`/DiagID fields, unwrap the effective working key with a user-supplied wrap key, and round-trip-check the algebra. |
 | `cuw_payload_decrypt.py` | EPS-family payload path: derive the body key from a `--bl-key` root + `SeedKey` DID, AES-CBC decrypt S-record image regions, verify CMAC. Keys passed on the command line only. |
 | `verify_payload_opaque.py` | Probe whether image bodies are decryptable with any key derivable from the package's own material + wrap key (ECB and CBC). Reports entropy and best decryption signal. |
+| `uds_security_probe.py` | Live one-attempt SecurityAccess probe over a comma panda: session → tester-present → `27 01`/`27 02`. Working keys for the 2022 Tundra camera/radar packages are embedded; other ECUs via `--key-file`. Has a `--selftest` mock-ECU mode. |
 | `cuw_attach.py` | Vendored `attach.att` descriptor parser (from `kaikozlov/ghidra_rh850`, MIT). |
 
 ## Container format (verified against 2022 Tundra camera/radar packages)
