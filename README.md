@@ -24,8 +24,9 @@ from a comma panda:
 A correct answer unlocks the session (calibration writes become possible). A
 wrong one returns a negative response code, which the script decodes — wrong
 key vs. wrong session vs. ECU now locked — and stops, so the ECU's limited
-retry allowance isn't burned. The script sends the key you give it; no key
-material is embedded.
+retry allowance isn't burned. Working keys for the 2022 Tundra camera/radar
+packages are embedded in the script; other ECUs take a key via `--key-file`.
+Key bytes are never printed or logged.
 
 Its practical job: turning "the keys didn't work" into a specific diagnosis —
 wrong key (keep hunting for key material) vs. wrong procedure (fix the
@@ -148,9 +149,16 @@ Ordered by cost:
 
 ## Privacy policy
 
-- No `.cuw` samples, key values, VINs, or vehicle-identifying data are
-  committed. Per-package credentials are sensitive; keep them local.
+- **This repository is private.** As of 2026-12-26 the owner has embedded the
+  derived working keys for the 2022 Tundra camera/radar packages in
+  `uds_security_probe.py` (`EMBEDDED_KEYS`, keyed by DiagID). Because the keys
+  live in git history, this repository must never be made public or transferred
+  without rewriting history.
+- Still excluded: per-package `ServiceAuthKey`/`Nonce` values, calibration
+  files (`.cuw`), VINs, and any other vehicle-identifying data.
 - Run the tools only against ECUs you own or are authorized to service.
+- Note: the embedded keys are derived algebraically and remain
+  **live-unverified** — embedding does not change that status.
 
 ## License
 

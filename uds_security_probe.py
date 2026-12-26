@@ -6,8 +6,9 @@ with tester-present, request a seed (27 01), reply with the working key
 (27 02) computed as AES-128-ECB-ENC(working_key, seed), and decode the ECU's
 answer into a verdict.
 
-Key material is NEVER embedded in this repository. Load the working key from
-a local file (32 hex chars); it is never printed or logged.
+Key material is never printed or logged. Working keys for the 2022 Tundra
+camera/radar packages are embedded below (owner decision 2026-12-26, private
+repo); other ECUs take a key file via --key-file.
 
 Addressing: Toyota 29-bit diagnostic CAN IDs follow the 18DA<dst><src> pattern;
 a Techstream DiagID of the form 0750xx maps to request 0x18DAxxF1 / response
@@ -68,6 +69,13 @@ VERDICTS = {
     0x7F: "SERVICE NOT SUPPORTED IN ACTIVE SESSION: switch --session.",
 }
 
+# Owner-supplied working keys (derived 2026-12-22, live-unverified; private
+# repo by owner decision). Keyed by Techstream DiagID.
+EMBEDDED_KEYS = {
+    "07506D": "cf4a30a97d41ce5faef633693cfb8ab0",  # FRC camera, 2022 Tundra
+    "07500F": "5cde2dc12035abdc93f0933a01af43f5",  # radar, 2022 Tundra
+}
+
 
 def load_key(path: str) -> bytes:
     text = Path(path).read_text().strip()
@@ -75,6 +83,18 @@ def load_key(path: str) -> bytes:
     if len(key) != 16:
         sys.exit(f"key file must contain 32 hex chars (16 bytes), got {len(key)}")
     return key
+
+
+def resolve_key(args, tx: int, rx: int) -> tuple[bytes, str]:
+    """Return (key, source description) without ever printing key bytes."""
+    if args.key_file:
+        return load_key(args.key_file), f"file {args.key_file}"
+    if args.diagid:
+        d = args.diagid.strip().upper()
+        if d in EMBEDDED_KEYS:
+            return bytes.fromhex(EMBEDDED_KEYS[d]), f"embedded key for DiagID {d}"
+    sys.exit(f"no --key-file and no embedded key for DiagID {args.diagid or '(none)'} "
+             f"(tx=0x{tx:X}/rx=0x{rx:X})")
 
 
 def resolve_addrs(args) -> tuple[int, int]:
@@ -196,9 +216,9 @@ class PandaTransport:
 
 def probe(args) -> int:
     tx, rx = resolve_addrs(args)
-    key = load_key(args.key_file)
+    key, key_source = resolve_key(args, tx, rx)
     print(f"addrs: tx=0x{tx:X} rx=0x{rx:X} bus={args.bus} "
-          f"session=0x{args.session:02X} (key loaded, not displayed)")
+          f"session=0x{args.session:02X} (key source: {key_source}, not displayed)")
 
     transport = PandaTransport(args.bus, tx)
     frame_iter = transport.frames()
@@ -327,6 +347,11 @@ def selftest() -> int:
             (b"\x27\x01", [ff, cf1, cf2], None),
             (b"\x27\x02", bytes([0x03, 0x7F, 0x27, 0x36]), None),
         ], 1),
+        ("embedded-key resolution (camera DiagID, no --key-file)", [
+            (b"\x10\x03", bytes([0x06, 0x50, 0x03]), None),
+            (b"\x27\x01", [ff, cf1, cf2], None),
+            (b"\x27\x02", bytes([0x02, 0x67, 0x02]), None),
+        ], 0),
     ]
     import types
     failures = 0
@@ -338,6 +363,9 @@ def selftest() -> int:
         args = types.SimpleNamespace(
             diagid=None, tx_addr=0x18DA6DF1, rx_addr=0x18DAF16D, bus=0,
             session=0x03, key_file=str(tmp), timeout=2.0)
+        if name.startswith("embedded-key"):
+            args.key_file = None
+            args.diagid = "07506D"
         print(f"--- selftest: {name} ---")
         rc = probe(args)
         sys.modules["panda"] = saved
@@ -369,8 +397,8 @@ def main() -> int:
 
     if args.selftest:
         return selftest()
-    if not args.key_file:
-        sys.exit("--key-file is required for a live probe")
+    if not args.key_file and not (args.diagid and args.diagid.strip().upper() in EMBEDDED_KEYS):
+        sys.exit("no --key-file and --diagid does not resolve to an embedded key")
     return probe(args)
 
 
