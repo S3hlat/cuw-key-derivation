@@ -2,13 +2,21 @@
 """Live UDS SecurityAccess (service 0x27) probe over a comma panda.
 
 One unlock attempt per run: enter a diagnostic session (0x10), keep it alive
-with tester-present, request a seed (27 01), reply with the working key
-(27 02) computed as AES-128-ECB-ENC(working_key, seed), and decode the ECU's
-answer into a verdict.
+with tester-present, request a seed (27 01), reply with the working key (27 02),
+and decode the ECU's answer into a verdict.
 
-Key material is never printed or logged. Working keys for the 2022 Tundra
-camera/radar packages are embedded below (owner decision 2026-12-26, private
-repo); other ECUs take a key file via --key-file.
+Two key-derivation modes (--method):
+
+- `cuw` (default): working_key = AES-128-ECB-DEC(Techstream wrap key,
+  ServiceAuthKey) — the calibration-file derivation. Embedded for the 2022
+  Tundra camera/radar packages, or loaded from --key-file.
+- `eps-boot`: the flow proven on SecOC-era Toyota EPS (I-CAN-hack/secoc,
+  confirmed on 2021-2023 RAV4 Prime, 2021 Sienna, and the 2022 Tundra EPS
+  versions): seed requested WITH a 16-byte zero payload, response key =
+  AES-128-ECB-ENC( AES-128-ECB-DEC(EPS boot SA root, zeros), seed ). The boot
+  SA root is a published constant; no calibration file is involved.
+
+Key material is never printed or logged.
 
 Addressing: Toyota 29-bit diagnostic CAN IDs follow the 18DA<dst><src> pattern;
 a Techstream DiagID of the form 0750xx maps to request 0x18DAxxF1 / response
@@ -70,11 +78,16 @@ VERDICTS = {
 }
 
 # Owner-supplied working keys (derived 2026-12-22, live-unverified; private
-# repo by owner decision). Keyed by Techstream DiagID.
+# repo by owner decision). Keyed by Techstream DiagID. Used in --method cuw.
 EMBEDDED_KEYS = {
     "07506D": "cf4a30a97d41ce5faef633693cfb8ab0",  # FRC camera, 2022 Tundra
     "07500F": "5cde2dc12035abdc93f0933a01af43f5",  # radar, 2022 Tundra
 }
+
+# Published EPS boot SA root (public: kaikozlov/ghidra_rh850 and
+# I-CAN-hack/secoc SEED_KEY_SECRET; confirmed on 2022 Tundra EPS versions).
+# Used in --method eps-boot: working key = AES-DEC(root, 16 zero bytes).
+EPS_BOOT_SA_ROOT = bytes.fromhex("f05f36b7d78c03e24ab4faef2a57d044")
 
 
 def load_key(path: str) -> bytes:
@@ -216,9 +229,16 @@ class PandaTransport:
 
 def probe(args) -> int:
     tx, rx = resolve_addrs(args)
-    key, key_source = resolve_key(args, tx, rx)
+    if args.method == "eps-boot":
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        dec = Cipher(algorithms.AES(EPS_BOOT_SA_ROOT), modes.ECB()).decryptor()
+        key = dec.update(bytes(16)) + dec.finalize()
+        key_source = "EPS boot SA root (published constant)"
+    else:
+        key, key_source = resolve_key(args, tx, rx)
     print(f"addrs: tx=0x{tx:X} rx=0x{rx:X} bus={args.bus} "
-          f"session=0x{args.session:02X} (key source: {key_source}, not displayed)")
+          f"session=0x{args.session:02X} method={args.method} "
+          f"(key source: {key_source}, not displayed)")
 
     transport = PandaTransport(args.bus, tx)
     frame_iter = transport.frames()
@@ -258,8 +278,9 @@ def probe(args) -> int:
     tp = threading.Thread(target=tester_present, daemon=True)
     tp.start()
 
-    # 2) seed
-    resp = isotp.request(bytes([0x27, 0x01]))
+    # 2) seed — eps-boot mode requests it WITH a 16-byte zero payload
+    seed_req = bytes([0x27, 0x01]) + (bytes(16) if args.method == "eps-boot" else b"")
+    resp = isotp.request(seed_req)
     text, ok = decode_response(resp, 0x27, 0x01)
     print(f"[27 01] {text}")
     if not ok or resp is None:
@@ -352,6 +373,11 @@ def selftest() -> int:
             (b"\x27\x01", [ff, cf1, cf2], None),
             (b"\x27\x02", bytes([0x02, 0x67, 0x02]), None),
         ], 0),
+        ("eps-boot mode (zero-payload seed request, root-derived key)", [
+            (b"\x10\x03", bytes([0x06, 0x50, 0x03]), None),
+            (b"\x27\x01", [ff, cf1, cf2], None),
+            (b"\x27\x02", bytes([0x02, 0x67, 0x02]), None),
+        ], 0),
     ]
     import types
     failures = 0
@@ -362,21 +388,32 @@ def selftest() -> int:
         sys.modules["panda"] = module
         args = types.SimpleNamespace(
             diagid=None, tx_addr=0x18DA6DF1, rx_addr=0x18DAF16D, bus=0,
-            session=0x03, key_file=str(tmp), timeout=2.0)
+            session=0x03, key_file=str(tmp), timeout=2.0, method="cuw")
         if name.startswith("embedded-key"):
             args.key_file = None
             args.diagid = "07506D"
+        if name.startswith("eps-boot"):
+            args.key_file = None
+            args.method = "eps-boot"
         print(f"--- selftest: {name} ---")
         rc = probe(args)
         sys.modules["panda"] = saved
         saw_ff = any(f[0] >> 4 == 1 for f in fake.sent)
         saw_cf = any(f[0] >> 4 == 2 for f in fake.sent)
         saw_fc = any(f[0] >> 4 == 3 for f in fake.sent)  # FC granted for received multi-frame
+        zero_seed_req = any(
+            (f[0] >> 4 == 1 and f[2:4] == b"\x27\x01" and f[4:8] == bytes(4))
+            or (f[0] >> 4 == 0 and f[1:3] == b"\x27\x01" and f[3:7] == bytes(4))
+            for f in fake.sent)
         status = "OK" if rc == want_rc and saw_ff and saw_cf and saw_fc else "FAIL"
+        if name.startswith("eps-boot") and not zero_seed_req:
+            status = "FAIL (no zero-payload seed request)"
         if status == "FAIL":
             failures += 1
         print(f"    rc={rc} (want {want_rc}), ISO-TP FF/CF sent: {saw_ff}/{saw_cf}, "
-              f"FC granted for rx multi-frame: {saw_fc} -> {status}")
+              f"FC granted for rx multi-frame: {saw_fc}, "
+              f"zero-payload seed request: {zero_seed_req if name.startswith('eps-boot') else 'n/a'} "
+              f"-> {status}")
     tmp.unlink(missing_ok=True)
     print(f"SELFTEST {'PASSED' if failures == 0 else f'FAILED ({failures})'}")
     return 0 if failures == 0 else 1
@@ -391,6 +428,11 @@ def main() -> int:
     ap.add_argument("--bus", type=int, default=0, help="panda CAN bus (default 0)")
     ap.add_argument("--session", type=lambda x: int(x, 16), default=0x03,
                     help="diagnostic session for 0x10 (hex, default 03)")
+    ap.add_argument("--method", choices=["cuw", "eps-boot"], default="cuw",
+                    help="key derivation: cuw = calibration-file derivation "
+                         "(embedded keys/--key-file); eps-boot = published EPS "
+                         "boot SA root with zero-payload seed request "
+                         "(proven on SecOC-era Toyota EPS)")
     ap.add_argument("--key-file", help="file with the working key, 32 hex chars")
     ap.add_argument("--selftest", action="store_true", help="run against a mock ECU, no hardware")
     args = ap.parse_args()

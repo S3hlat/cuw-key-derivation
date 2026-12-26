@@ -71,8 +71,10 @@ ServiceAuthKey = AES-128-ECB-ENC(wrap_key, working_key)
 ```
 
 The Techstream wrap key and the EPS-family boot/application SA roots are
-published in the upstream `ghidra_rh850` repo; this repository intentionally
-does not restate them. Unlock flow (Techstream-equivalent, ReproStd/Unified):
+published in the upstream `ghidra_rh850` repo; the EPS boot SA root is also
+embedded in `uds_security_probe.py` for `--method eps-boot` (public constant),
+while the wrap key itself is not restated here. Unlock flow
+(Techstream-equivalent, ReproStd/Unified):
 
 1. Connect to the ECU's diagnostic address.
 2. Enter programming/extended session (`10`).
@@ -122,14 +124,31 @@ stop the script.
 
 ```bash
 python3 uds_security_probe.py --selftest           # mock ECU, no hardware needed
+python3 uds_security_probe.py --diagid 0750AB --bus 0 --method eps-boot
 python3 uds_security_probe.py --diagid 0750AB --bus 0 --key-file key.hex
 ```
+
+Two key-derivation modes (`--method`):
+
+- **`eps-boot`** — the flow proven on SecOC-era Toyota EPS by
+  [`I-CAN-hack/secoc`](https://github.com/I-CAN-hack/secoc) (confirmed by users
+  on 2021–2023 RAV4 Prime, 2021 Sienna, and the 2022 Tundra EPS versions): the
+  seed is requested **with a 16-byte zero payload**, and the response key is
+  `AES-ENC(AES-DEC(EPS boot SA root, zeros), seed)` from the published boot
+  root. No calibration file involved. Recommended first try.
+- **`cuw`** (default) — the calibration-file derivation:
+  `working_key = AES-DEC(Techstream wrap key, ServiceAuthKey)`, embedded for
+  the 2022 Tundra camera/radar packages or via `--key-file`. Kept as the
+  alternate; it round-trips but has not unlocked a live session.
 
 The DiagID → CAN-ID mapping (`0750xx` → request `0x18DAxxF1` / response
 `0x18DAF1xx`) is a best-effort convention — verify before running; override
 with `--tx-addr`/`--rx-addr` if your routing differs. Use only on ECUs you own
 or are authorized to service: wrong keys can trip the SecurityAccess attempt
-limiter, so the script sends exactly one key per run.
+limiter, so the script sends exactly one key per run. If the ECU answers with
+a sequence/session NRC (0x24, 0x7F), retry with a different `--session`
+(e.g. `--session 02` for programming-gated ECUs) before assuming the key is
+wrong.
 
 ## If Techstream is unavailable
 
