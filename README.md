@@ -106,6 +106,11 @@ Dependencies: Python 3.10+, [`cryptography`](https://cryptography.io/).
   (procedural differences — session/routing/framing — vs. wrong per-vehicle
   key material) is not yet isolated. Treat the model as plausible but
   unverified until a captured genuine Techstream session confirms it.
+  Note: the round-trip check is internal consistency only — it cannot prove
+  the ECU expects this key or this response transform. That is why
+  `--method eps-boot` exists: it implements the flow independently confirmed
+  on SecOC-era Toyota EPS (see the probe section) and is the recommended
+  first live attempt, with `cuw` mode as the alternate.
 - **Image body decryption is a dead end** with package-internal material: the
   ReproStd body transform is not the documented EPS CBC/CMAC scheme, and an
   independent probe (S-record oracle, ~10 candidate keys × ECB/CBC, plus a
