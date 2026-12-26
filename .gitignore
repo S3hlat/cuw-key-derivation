@@ -1,0 +1,14 @@
+# Calibration samples and key material never belong in this repo
+*.cuw
+*.bin
+*KEY*
+*Key*
+*[Mm][Aa][Tt][Rr][Ii][Xx]*
+*key-matrix*
+*MATRIX*
+*keys_export*
+*.pt/
+out/
+__pycache__/
+*.pyc
+.openclaw/

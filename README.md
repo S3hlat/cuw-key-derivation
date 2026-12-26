@@ -1,0 +1,138 @@
+# cuw-key-derivation — Toyota/Denso .cuw security key tooling
+
+Tools and notes for working with Toyota/Denso **`.cuw` calibration containers**:
+parsing the container, deobfuscating the INI `ServiceAuthKey`/`Nonce` fields,
+and deriving Techstream-equivalent diagnostic SecurityAccess keys with the wrap
+algebra published in [`kaikozlov/ghidra_rh850`](https://github.com/kaikozlov/ghidra_rh850)
+(MIT — see `THIRD-PARTY-NOTICES.md`).
+
+**This repository deliberately contains no key material and no calibration
+samples.** Per-package `ServiceAuthKey`/`Nonce` values and any derived working
+keys must never be committed; `.gitignore` guards against it.
+
+## Contents
+
+| File | Purpose |
+|---|---|
+| `cuw_serviceauth_tool.py` | Parse a `.cuw`, deobfuscate its `ServiceAuthKey`/`Nonce`/DiagID fields, unwrap the effective working key with a user-supplied wrap key, and round-trip-check the algebra. |
+| `cuw_payload_decrypt.py` | EPS-family payload path: derive the body key from a `--bl-key` root + `SeedKey` DID, AES-CBC decrypt S-record image regions, verify CMAC. Keys passed on the command line only. |
+| `verify_payload_opaque.py` | Probe whether image bodies are decryptable with any key derivable from the package's own material + wrap key (ECB and CBC). Reports entropy and best decryption signal. |
+| `cuw_attach.py` | Vendored `attach.att` descriptor parser (from `kaikozlov/ghidra_rh850`, MIT). |
+
+## Container format (verified against 2022 Tundra camera/radar packages)
+
+- **Header**: 22 bytes — `\x00CALIBRATION\x00` + 1 format byte (`0x67` on
+  current `P5-Unified` packages).
+- **Member table**: repeated `u16 name length + name + u32 payload length +
+  u32 crc32` + payload.
+- **First member** is `attach.att`: an INI-like descriptor with per-block
+  fields including `ServiceAuthKey`, `Nonce`, and diagnostic IDs.
+- **Remaining members**: S-record (`S0`/`S3`/`S7`) image streams.
+
+### Field obfuscation
+
+The INI hex fields are stored index-shifted:
+
+```
+out[i] = raw[i] - i   (mod 256)   # yields ASCII hex
+```
+
+### SecurityAccess algebra (published model)
+
+```
+working_key    = AES-128-ECB-DEC(wrap_key, ServiceAuthKey)
+ServiceAuthKey = AES-128-ECB-ENC(wrap_key, working_key)
+27 02 response = AES-128-ECB-ENC(working_key, seed from 27 01)
+```
+
+The Techstream wrap key and the EPS-family boot/application SA roots are
+published in the upstream `ghidra_rh850` repo; this repository intentionally
+does not restate them. Unlock flow (Techstream-equivalent, ReproStd/Unified):
+
+1. Connect to the ECU's diagnostic address.
+2. Enter programming/extended session (`10`).
+3. `27 01` → ECU returns a random 16-byte seed.
+4. Reply `27 02` with `AES-ENC(working_key, seed)`.
+
+## Usage
+
+```bash
+# Enumerate and unwrap ServiceAuthKey fields (wrap key from upstream repo)
+python3 cuw_serviceauth_tool.py --cuw SAMPLE.cuw --wrap-key <32 hex chars>
+
+# EPS-family payload decryption (body key derived from --bl-key + SeedKey DID)
+python3 cuw_payload_decrypt.py --bl-key <32 hex chars> --cuw SAMPLE.cuw --out out/
+
+# Probe whether image bodies decrypt with any derivable key
+python3 verify_payload_opaque.py --cuw SAMPLE.cuw --wrap-key <32 hex chars>
+```
+
+Dependencies: Python 3.10+, [`cryptography`](https://cryptography.io/).
+
+## Status & verification
+
+- The wrap algebra **round-trips bit-exactly** and was independently
+  re-verified with a second AES library (`cryptography` vs the upstream
+  pycryptodome path).
+- Diagnostic keys derived this way are **not confirmed against a live ECU
+  handshake**. A live attempt in December 2026 did not succeed; the root cause
+  (procedural differences — session/routing/framing — vs. wrong per-vehicle
+  key material) is not yet isolated. Treat the model as plausible but
+  unverified until a captured genuine Techstream session confirms it.
+- **Image body decryption is a dead end** with package-internal material: the
+  ReproStd body transform is not the documented EPS CBC/CMAC scheme, and an
+  independent probe (S-record oracle, ~10 candidate keys × ECB/CBC, plus a
+  community CMAC-oracle audit) found zero hits. The decoded S-record payload
+  data measures ~8.0 bits/byte entropy. Diagnostic unlock does not require
+  decrypting the local copy of the image.
+
+## Live SecurityAccess probe (no Techstream)
+
+`uds_security_probe.py` performs one scripted unlock attempt over a comma
+panda: diagnostic session → tester-present → `27 01` seed → `27 02` with the
+working key (loaded from a local file, never printed or logged). Every negative
+response is decoded with next-step guidance, and lockout responses (0x36/0x37)
+stop the script.
+
+```bash
+python3 uds_security_probe.py --selftest           # mock ECU, no hardware needed
+python3 uds_security_probe.py --diagid 0750AB --bus 0 --key-file key.hex
+```
+
+The DiagID → CAN-ID mapping (`0750xx` → request `0x18DAxxF1` / response
+`0x18DAF1xx`) is a best-effort convention — verify before running; override
+with `--tx-addr`/`--rx-addr` if your routing differs. Use only on ECUs you own
+or are authorized to service: wrong keys can trip the SecurityAccess attempt
+limiter, so the script sends exactly one key per run.
+
+## If Techstream is unavailable
+
+Ordered by cost:
+
+1. **Techstream Lite** — a short TIS subscription (~$55) plus any ~$25 mini-VCI
+   J2534 cable runs on any Windows laptop. The only route that yields both a
+   genuine unlock and the VIN-correct calibration file.
+2. **Scripted probe** (above) — free with a comma panda; re-tests derived keys
+   and captures the exact negative response code, which distinguishes key
+   problems from procedural ones.
+3. **Firmware dump + Ghidra** — dump the ECU (bootloader read or a community
+   dump) and lift the actual SecurityAccess handler constants with the
+   [`ghidra_rh850`](https://github.com/kaikozlov/ghidra_rh850) tooling.
+   Most work, but definitive.
+4. **Commercial key calculators** — OBDSTAR / Autel / Lonsdor units with
+   built-in Toyota Denso seed→key support.
+5. **Known-good seed→key capture** — observing any genuine unlock (dealer or a
+   friend's Techstream session on CAN) verifies or refutes the wrap model
+   instantly, even though one pair cannot reveal the key.
+
+## Privacy policy
+
+- No `.cuw` samples, key values, VINs, or vehicle-identifying data are
+  committed. Per-package credentials are sensitive; keep them local.
+- Run the tools only against ECUs you own or are authorized to service.
+
+## License
+
+MIT — see `LICENSE`. `cuw_attach.py` is vendored from
+[`kaikozlov/ghidra_rh850`](https://github.com/kaikozlov/ghidra_rh850) under
+MIT; see `THIRD-PARTY-NOTICES.md`.
