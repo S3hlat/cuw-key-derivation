@@ -120,7 +120,7 @@ can brick the rack — never flash without the checked kit.
 | Proven SecOC-era extraction flow | [I-CAN-hack/secoc](https://github.com/I-CAN-hack/secoc) (see `tundra` branch) |
 | SecOC semantics (MAC/freshness, spec-accurate) | [autoas/as](https://github.com/autoas/as) — `infras/communication/SecOC/` + `doc/EN/SecOC.md` |
 | SHE M1–M5 message generate/parse tooling | [Deejuha/SecureHardwareExtension](https://github.com/Deejuha/SecureHardwareExtension) — validate its 6-flag AUTOSAR layout against real Toyota captures before trusting (Vector uses 5 flags) |
-| Proven EPS DataFlash extraction+install (non-HSM B4x family only) | [Bk2ol/tsk_extraction_by_can_log](https://github.com/Bk2ol/tsk_extraction_by_can_log) — validated on 2025 Sienna `8965B4514000` incl. ACC; does **not** transfer to the Tundra's HSM dual-CPU EPS |
+| Proven EPS DataFlash extraction+install (`8965B4514000` only) | [Bk2ol/tsk_extraction_by_can_log](https://github.com/Bk2ol/tsk_extraction_by_can_log) — validated on 2025 Sienna `8965B4514000` incl. ACC; upstream explicitly excludes other EPS parts (e.g. `8965B4512000`) and it does not transfer to the Tundra's HSM dual-CPU EPS |
 | SHE reference implementation / bench HSM double | [wolfSSL/wolfHSM](https://github.com/wolfSSL/wolfHSM) |
 | Automotive HSM background | [Lularible/hsm-book](https://github.com/Lularible/hsm-book) |
 

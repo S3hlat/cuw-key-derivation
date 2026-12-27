@@ -12,8 +12,8 @@ Start with [`KEY_BRIEFING.md`](KEY_BRIEFING.md) for the current state of the
 **This repository contains no calibration samples and no per-package
 credential values** (ServiceAuthKey/Nonce). Working keys for the 2022 Tundra
 camera/radar packages **are embedded** in `uds_security_probe.py` (owner
-decision, 2026-12-26 — private repo); `.gitignore` still guards against
-committing key files or calibration data by accident.
+decision, 2026-12-26; public since 2026-12-27); `.gitignore` still guards
+against committing key files or calibration data by accident.
 
 ## What this does (plain English)
 
