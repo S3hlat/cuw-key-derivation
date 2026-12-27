@@ -15,28 +15,37 @@ Toyota's own ECU-Security-Key (MACKey Registration) workflow is fully recovered
 in [kaikozlov/ghidra_rh850, `docs/security/mackey-registration.md`](https://github.com/kaikozlov/ghidra_rh850/blob/main/docs/security/mackey-registration.md)
 — exact UDS frames, from Techstream V18 + GTS+ 2026 binaries:
 
-- Master ECU opens at diagnostic address `0x763`; key-management mode via
-  `10 4F`.
-- SecurityAccess: `27 41` → 16-byte seed, then `27 42 || key[16]`.
-- Read-only inventory: VIN `22 F1 90`, master MAC tuple `22 10 2E`
-  (M1[16]+M2[32]+M3[16]), safe-key identity `22 10 10`, topology `22 10 33`
-  (write: `2E 10 35`).
+- **Native updater flow (V18 recovery; the Subaru branch in GTS+):** master ECU
+  opens at diagnostic address `0x763`, key-management mode via `10 4F`,
+  SecurityAccess `27 41` → 16-byte seed, then `27 42 || key[16]`.
+- Read-only inventory (V18 MACKey flow): VIN `22 F1 90`, master MAC tuple
+  `22 10 2E` (M1[16]+M2[32]+M3[16]), safe-key identity `22 10 10`, topology
+  `22 10 33` (write: `2E 10 35`).
 - Key write: `31 01 30 02 || M1 || M2 || M3` (standard SHE `CMD_LOAD_KEY`),
   poll `31 03 30 02` → state + `M4[32] || M5[16]` proof. GTS+ also carries RID
   `0x1010` and `0xD904` carriers, selected per OEM and diagnostic phase.
 - M1–M5 packages are wrapped under `K2 = KDF(KEY_AuthID, …)` and constructed by
   Toyota's online backend — **capture alone yields wrapped material; offline
-  rekey is out**. The ECU relays opaque packages; plaintext never crosses the
-  diagnostic wire.
+  rekey is out**. The ECU only needs to relay opaque packages: the replacement
+  key and `KEY_AuthID` do not *need* to appear in plaintext in the ECU's UDS
+  path.
+- **Carrier selection is per OEM/phase — do not mix branches.** The V18
+  master/slave flow carries `31 01 30 02`; the GTS+ ordinary worker branches
+  are P4 (`3B F5`/`3B F6` + `21 FC`), P5 (`31 01 10 10` in extended session
+  `10 03`, poll `31 03 10 10`, all-zero proof, 1 s timeout) and P6
+  (`31 01 D9 04`). The `10 4F` + `27 41`/`27 42` + topology-walk detail is the
+  native Subaru-branch updater flow — it must not be projected onto the P5
+  camera branch. The Tundra FRC packages are `P5-Unified` ContactType, so the
+  P5 branch is the relevant one.
 
 What this changes for the Tundra:
 
-- Session `10 4F` and SA level `27 41`/`27 42` are testable with the published
-  family secrets — the same `AES-DEC(secret, zeros)` intermediate pattern as
-  `--method eps-boot`.
 - Read-only DID reads (`22 10 2E`, `22 10 10`, `22 10 33`) can inventory the
   truck's key domain with zero mutation risk. Captured M1/M2/M3 tuples are
   wrapped key material — treat as sensitive, never publish.
+- The P5 camera branch runs in ordinary extended session `10 03` — the
+  existing SA probe (`eps-boot`/`cuw` modes) is still the gate to characterize
+  first; no new key derivation is known for P5.
 - The `SafekeyNumber ↔ MCU ID` join is the one open edge in the public
   recovery (Toyota's backend requires both MCU ID and VIN).
 
@@ -61,9 +70,12 @@ panda, full NRC decoding, hard stop on lockout:
 1. `--selftest` on the laptop.
 2. Camera probe, `--method eps-boot`, then `--method cuw` (separate ignition
    cycles — lockout NRCs `0x36`/`0x37` mean stop and power-cycle).
-3. Read-only key-domain inventory on the master and camera: `22 F1 90`,
-   `22 10 2E`, `22 10 10`, `22 10 33` (wrapped material — log privately).
-4. Key-management mode: `10 4F` → `27 41`/`27 42` with the eps-boot derivation.
+3. Read-only key-domain inventory: VIN `22 F1 90`, `22 10 2E`, `22 10 10`,
+   `22 10 33` (wrapped material — log privately).
+4. For the P5 camera branch: extended session `10 03` → carrier RID `0x1010`
+   (`31 01 10 10 || M1||M2||M3`, poll `31 03 10 10`). Note the write itself
+   needs Toyota backend exchange records (VIN + Safekey matched); the local
+   value is characterizing the session/routine surface, not a standalone rekey.
 5. Radar key write (T-SB-0111-20, pending): sniff the bus passively during the
    Techstream write — the exact MACKey sequence in the wild; decode with the
    SHE M1–M5 tooling (see References).
