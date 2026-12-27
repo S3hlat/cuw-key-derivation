@@ -77,8 +77,8 @@ VERDICTS = {
     0x7F: "SERVICE NOT SUPPORTED IN ACTIVE SESSION: switch --session.",
 }
 
-# Owner-supplied working keys (derived 2026-12-22, live-unverified; private
-# repo by owner decision). Keyed by Techstream DiagID. Used in --method cuw.
+# Owner-supplied working keys (derived 2026-12-22, live-unverified; published
+# deliberately — public since 2026-12-27 by owner decision). Keyed by Techstream DiagID. Used in --method cuw.
 EMBEDDED_KEYS = {
     "07506D": "cf4a30a97d41ce5faef633693cfb8ab0",  # FRC camera, 2022 Tundra
     "07500F": "5cde2dc12035abdc93f0933a01af43f5",  # radar, 2022 Tundra

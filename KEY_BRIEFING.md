@@ -88,6 +88,30 @@ One key attempt per run; wrong keys can latch the SecurityAccess limiter
 (`0x36`/`0x37`). Power off / wait out the delay between attempts. EPS writes
 can brick the rack — never flash without the checked kit.
 
+## Findings log — 2026-12-26
+
+- The ECU-Security-Key (MACKey Registration) workflow is fully recovered
+  publicly (see the section above): exact frames, per-OEM carriers, packages
+  are standard SHE `CMD_LOAD_KEY` objects built by Toyota's online backend.
+- Branch discipline: the `10 4F`/`27 41`-`27 42`/topology flow is the
+  Subaru-branch native updater; the P5 camera class uses ordinary session
+  `10 03` + RID `0x1010`. Unconfirmed hypothesis: cuw `ContactType: P5-Unified`
+  ↔ worker branch P5 — first live check is a read-only `31 03 10 10`.
+- Key location on HSM variants: the ICU/HSM keystore, referenced only by slot
+  (matching the Camry F33 "ICU-S slot 4" precedent). EPS DataFlash key dumps
+  are a dead end on those variants.
+- Lateral control on the Tundra is solved
+  ([davispitts/openpilot-tundra-secoc](https://github.com/davispitts/openpilot-tundra-secoc):
+  one-byte patch per CPU, first drive 2026-12-19). Remaining goal: the truck's
+  SecOC key for longitudinal; signer approaches ruled out by the owner.
+- The derived cuw diagnostic keys round-trip but failed a live attempt
+  (2026-12-26): a round-trip check is internal consistency only and cannot
+  prove the ECU expects the key — hence `--method eps-boot` goes first.
+- SHE Command-10 (`EXPORT_RAM_KEY`) cannot export native slot-4 keys —
+  chip-level, applies to the Tundra EPS HSM and the radar's NXP SHE alike.
+- No key has ever been pulled from any Toyota radar; 2022+ Tundra EPS,
+  2023 Corolla Cross, and 2021 Venza airbag all keep keys in the HSM.
+
 ## References (curated — Toyota ground truth always wins)
 
 | Purpose | Source |
@@ -96,6 +120,7 @@ can brick the rack — never flash without the checked kit.
 | Proven SecOC-era extraction flow | [I-CAN-hack/secoc](https://github.com/I-CAN-hack/secoc) (see `tundra` branch) |
 | SecOC semantics (MAC/freshness, spec-accurate) | [autoas/as](https://github.com/autoas/as) — `infras/communication/SecOC/` + `doc/EN/SecOC.md` |
 | SHE M1–M5 message generate/parse tooling | [Deejuha/SecureHardwareExtension](https://github.com/Deejuha/SecureHardwareExtension) — validate its 6-flag AUTOSAR layout against real Toyota captures before trusting (Vector uses 5 flags) |
+| Proven EPS DataFlash extraction+install (non-HSM B4x family only) | [Bk2ol/tsk_extraction_by_can_log](https://github.com/Bk2ol/tsk_extraction_by_can_log) — validated on 2025 Sienna `8965B4514000` incl. ACC; does **not** transfer to the Tundra's HSM dual-CPU EPS |
 | SHE reference implementation / bench HSM double | [wolfSSL/wolfHSM](https://github.com/wolfSSL/wolfHSM) |
 | Automotive HSM background | [Lularible/hsm-book](https://github.com/Lularible/hsm-book) |
 

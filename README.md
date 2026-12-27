@@ -180,11 +180,14 @@ Ordered by cost:
 
 ## Privacy policy
 
-- **This repository is private.** As of 2026-12-26 the owner has embedded the
-  derived working keys for the 2022 Tundra camera/radar packages in
-  `uds_security_probe.py` (`EMBEDDED_KEYS`, keyed by DiagID). Because the keys
-  live in git history, this repository must never be made public or transferred
-  without rewriting history.
+- **This repository is public as of 2026-12-27 by owner decision.** The derived
+  working keys for the 2022 Tundra camera/radar packages are embedded in
+  `uds_security_probe.py` (`EMBEDDED_KEYS`, keyed by DiagID) and are present in
+  git history. They are derived algebraically and remain **live-unverified**;
+  they were published deliberately to support collaborator work.
+- Anyone using this repository: run the tools only against ECUs you own or are
+  authorized to service. Wrong keys can trip SecurityAccess lockouts; EPS
+  writes can brick the rack.
 - Still excluded: per-package `ServiceAuthKey`/`Nonce` values, calibration
   files (`.cuw`), VINs, and any other vehicle-identifying data.
 - Run the tools only against ECUs you own or are authorized to service.
