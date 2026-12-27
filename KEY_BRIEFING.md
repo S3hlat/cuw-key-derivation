@@ -50,3 +50,18 @@ panda, full NRC decoding, hard stop on lockout:
 One key attempt per run; wrong keys can latch the SecurityAccess limiter
 (`0x36`/`0x37`). Power off / wait out the delay between attempts. EPS writes
 can brick the rack — never flash without the checked kit.
+
+## References (curated — Toyota ground truth always wins)
+
+| Purpose | Source |
+|---|---|
+| Toyota-specific analysis (authoritative) | [kaikozlov/ghidra_rh850](https://github.com/kaikozlov/ghidra_rh850) — esp. `docs/security/secoc/key-recovery-assessment.md` |
+| Proven SecOC-era extraction flow | [I-CAN-hack/secoc](https://github.com/I-CAN-hack/secoc) (see `tundra` branch) |
+| SecOC semantics (MAC/freshness, spec-accurate) | [autoas/as](https://github.com/autoas/as) — `infras/communication/SecOC/` + `doc/EN/SecOC.md` |
+| SHE M1–M5 message generate/parse tooling | [Deejuha/SecureHardwareExtension](https://github.com/Deejuha/SecureHardwareExtension) — validate its 6-flag AUTOSAR layout against real Toyota captures before trusting (Vector uses 5 flags) |
+| SHE reference implementation / bench HSM double | [wolfSSL/wolfHSM](https://github.com/wolfSSL/wolfHSM) |
+| Automotive HSM background | [Lularible/hsm-book](https://github.com/Lularible/hsm-book) |
+
+Not recommended: generic SecOC demos with wrong primitives (e.g. HMAC-SHA256
+toys) — real SecOC is AES-128-CMAC with monotonic freshness counters; a
+simulation using anything else will mislead.
