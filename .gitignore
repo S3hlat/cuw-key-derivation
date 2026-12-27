@@ -4,6 +4,7 @@
 *.bin
 *KEY*
 *Key*
+!KEY_BRIEFING.md
 *[Mm][Aa][Tt][Rr][Ii][Xx]*
 *key-matrix*
 *MATRIX*

@@ -6,6 +6,9 @@ and deriving Techstream-equivalent diagnostic SecurityAccess keys with the wrap
 algebra published in [`kaikozlov/ghidra_rh850`](https://github.com/kaikozlov/ghidra_rh850)
 (MIT — see `THIRD-PARTY-NOTICES.md`).
 
+Start with [`KEY_BRIEFING.md`](KEY_BRIEFING.md) for the current state of the
+2022 Tundra effort and the recommended probe order.
+
 **This repository contains no calibration samples and no per-package
 credential values** (ServiceAuthKey/Nonce). Working keys for the 2022 Tundra
 camera/radar packages **are embedded** in `uds_security_probe.py` (owner
